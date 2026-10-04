@@ -176,3 +176,7 @@ Each phase should use a separate plan → implementation → validation loop. Pr
 - Remaining milestone 3 work: category/value create/rename/delete, file browser and explicit rescan workflows, and completing the staged desktop-import preview/apply lifecycle and its ambiguity/cancel cleanup requirements. Milestone 3 remains unchecked.
 - Milestone 9 complete (2026-10-04): added board-level Reveal one/two/three using the server-authoritative Set finder, category highlighting, Fade invalid, Highlight new cards, and category overlays. Reveal ignores current selection and returns the same board-selected Set regardless of other card states; reveal modes clear after a successful match, while persistent display modes remain active. Card cues have distinct selected-outline, reveal-shake, and new-card-shadow treatments; hover no longer overrides them, and newly introduced cards appear without an entry delay.
 - Validation: `npm test` passed (40 tests, including reveal API and selection-independence regressions); `npm run build` passed. Cheat availability policy, per-gallery overrides, pre-game activation, and use history remain milestone 10 scope.
+
+## Potential bugs
+
+- Is it possible to both publish a public IP and a loopback 127.0.0.1 endpint with admin access at the same time? If then, how?
