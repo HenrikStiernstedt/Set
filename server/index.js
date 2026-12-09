@@ -9,7 +9,7 @@ import { createGalleryCatalog } from './gallery-service.js';
 import { analyzeDeckReadiness, isSafeGalleryId, rankValueAlternatives } from './gallery-validation.js';
 import { createSoloGame, dealThree, findRevealCards, resolveGameAsset, serializeGame, serializeReadiness, submitSet } from './game-engine.js';
 import { applyGalleryFileDrops, applyGalleryFilenameTags, previewGalleryFileDrops, previewGalleryFilenameTags, saveFilenameProfile } from './filename-tagging.js';
-import { assignGalleryCardValues, replaceGalleryCardImage } from './editor-mutations.js';
+import { assignGalleryCardValues, replaceGalleryCardImage, saveGalleryMobileColumns } from './editor-mutations.js';
 
 const currentDir = path.dirname(fileURLToPath(import.meta.url));
 const distDir = path.resolve(currentDir, '..', 'dist');
@@ -443,6 +443,23 @@ export function createSetGalleryServer(options = {}) {
           await catalog.rescan();
           sendJson(res, 200, { profile: body.profile, saved: true });
         })().catch((error) => sendJson(res, error.statusCode ?? 400, { error: error.message || 'Filename profile request failed.' }));
+      });
+      return;
+    }
+
+    const mobileColumnsMatch = /^\/api\/galleries\/([^/]+)\/editor\/mobile-columns$/.exec(pathname);
+    if (mobileColumnsMatch && req.method === 'PATCH') {
+      requireLoopback(req, res, () => {
+        void (async () => {
+          const galleryId = decodeURIComponent(mobileColumnsMatch[1]);
+          const entry = await catalog.getEntry(galleryId);
+          if (!entry) return sendJson(res, 404, { error: 'Gallery not found.' });
+          const body = await readJsonBody(req);
+          const result = await saveGalleryMobileColumns(entry, body.mobileColumns);
+          if (!result.ok) return sendJson(res, 422, { error: 'Mobile grid setting is invalid.', errors: result.errors });
+          await catalog.rescan();
+          sendJson(res, 200, { mobileColumns: result.mobileColumns, saved: true });
+        })().catch((error) => sendJson(res, error.statusCode ?? 400, { error: error.message || 'Mobile grid setting could not be saved.' }));
       });
       return;
     }

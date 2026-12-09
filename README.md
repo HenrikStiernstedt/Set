@@ -42,6 +42,8 @@ The setup screen lists galleries under `galleryRoots`, lets you choose four cate
 
 For now, to supply a playable gallery, create or provide a folder under the configured roots with a schema-version-1 `set-gallery.json` and supported image files. Every selected category/value tuple must have a usable image. See [SPEC.md](SPEC.md) for the manifest format. This milestone does not include the visual gallery authoring editor yet.
 
+On the local setup screen, **Phone grid columns** sets the number of cards shown side by side on narrow phone screens for the selected gallery. The setting is saved to that gallery's manifest and defaults to two.
+
 ### Tag existing images from filenames
 
 Select a gallery, open **Tag images from filenames → Configure**, set the delimiter and map each category to a token position, then save the rules. Choose **Preview all gallery images** to review parsed tags. The parser removes the extension, ignores everything after the first hyphen, then skips numeric-only and exact `v`/`V` + digits tokens before mapping positions. Unknown tokens can be mapped once to a value for the whole batch (the mapping is saved as a value alias); if that changes a card's existing value, choose overwrite or keep-existing for that card. Choose **Apply reviewed tags** to register new matching files and update existing records. Preview is read-only; applying writes a backup beside the manifest as `set-gallery.json.bak`.

@@ -23,6 +23,9 @@ const filenameError = ref('');
 const filenameBusy = ref(false);
 const filenameDecisions = ref({});
 const filenameGlobalResolutions = ref({});
+const mobileColumnsBusy = ref(false);
+const mobileColumnsError = ref('');
+const mobileColumnsErrorGalleryId = ref('');
 const game = ref(null);
 const selectedCardIds = ref([]);
 const matchedCards = ref([]);
@@ -434,6 +437,30 @@ function chooseRecommendation(recommendation) {
   selectedValues.value = Object.fromEntries(selectedCategoryIds.value.map((id) => [id, [...recommendation.valuesByCategory[id]]]));
   acknowledgedVariation.value = false;
   void refreshReadiness();
+}
+
+async function saveMobileColumns(event) {
+  if (!activeGallery.value || mobileColumnsBusy.value) return;
+  const gallery = activeGallery.value;
+  const previousColumns = gallery.mobileColumns ?? 2;
+  const mobileColumns = Number(event.target.value);
+  mobileColumnsBusy.value = true;
+  mobileColumnsError.value = '';
+  mobileColumnsErrorGalleryId.value = gallery.id;
+  try {
+    const result = await requestJson(`/api/galleries/${encodeURIComponent(gallery.id)}/editor/mobile-columns`, {
+      method: 'PATCH',
+      body: JSON.stringify({ mobileColumns }),
+    });
+    const currentGallery = galleries.value.find((item) => item.id === gallery.id);
+    if (currentGallery) currentGallery.mobileColumns = result.mobileColumns;
+  } catch (error) {
+    mobileColumnsError.value = error.message;
+    mobileColumnsErrorGalleryId.value = gallery.id;
+    event.target.value = String(previousColumns);
+  } finally {
+    mobileColumnsBusy.value = false;
+  }
 }
 
 async function refreshReadiness() {
@@ -973,6 +1000,8 @@ onUnmounted(() => {
         </section>
 
         <section v-if="activeGallery" class="game-options">
+          <label v-if="isLocalClient" class="form-field">Phone grid columns <select :value="activeGallery.mobileColumns ?? 2" :disabled="mobileColumnsBusy" @change="saveMobileColumns"><option :value="2">2 cards</option><option :value="3">3 cards</option><option :value="4">4 cards</option></select></label>
+          <p v-if="mobileColumnsError && mobileColumnsErrorGalleryId === activeGallery.id" class="error-text" role="alert">{{ mobileColumnsError }}</p>
           <label class="form-field">Opening board <select v-model.number="startingBoardSize"><option :value="12">12 cards</option><option :value="15">15 cards</option></select></label>
           <label class="form-field">Sets to win <select v-model.number="targetSets"><option v-for="value in 27" :key="value" :value="value">{{ value }} {{ value === 1 ? 'Set' : 'Sets' }}</option></select></label>
           <button class="primary-button start-button" :disabled="!canStart" @click="startGame">{{ busy ? 'Checking…' : 'Start game' }} <span aria-hidden="true">↗</span></button>
@@ -1009,7 +1038,7 @@ onUnmounted(() => {
           <button class="hint-button accent" :class="{ active: hintModes.highlightNewCards }" @click="setHintMode('highlightNewCards')">Highlight new cards</button>
           <button class="hint-button accent" :class="{ active: hintModes.showCategoryOverlay }" @click="setHintMode('showCategoryOverlay')">Show category overlay</button>
         </div>
-        <TransitionGroup name="card" tag="div" class="board-grid" :class="{ 'expanded-board': game.board.length > 15 }">
+        <TransitionGroup name="card" tag="div" class="board-grid" :class="{ 'expanded-board': game.board.length > 15 }" :style="{ '--mobile-columns': activeGallery?.mobileColumns ?? 2 }">
           <button v-for="card in game.board" :key="card.id" class="playing-card" :class="cardClasses(card)" :aria-pressed="selectedCardIds.includes(card.id)" :aria-label="cardLabel(card)" :disabled="game.status !== 'active' || busy || lightboxOpen" @click="toggleCard(card)">
             <img class="card-art-image" :src="card.imageUrl" alt="" loading="lazy" />
             <span v-if="hintModes.showCategoryOverlay" class="card-overlay" aria-hidden="true">

@@ -2,6 +2,7 @@
   "schemaVersion": 1,
   "id": "hedgehog-gallery",
   "name": "Hedgehogs and foxes",
+  "mobileColumns": 3,
   "filenameTagging": {
     "enabled": true,
     "delimiter": "_",

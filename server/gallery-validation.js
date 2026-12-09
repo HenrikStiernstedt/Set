@@ -30,6 +30,9 @@ export function validateGalleryManifest(manifest) {
   if (manifest.schemaVersion !== 1) addError(errors, 'unsupported-schema', 'schemaVersion', 'schemaVersion must be 1.');
   if (!isSafeGalleryId(manifest.id)) addError(errors, 'invalid-id', 'id', 'Gallery ID must be a safe lowercase identifier.');
   if (!isNonEmptyString(manifest.name)) addError(errors, 'invalid-name', 'name', 'Gallery name must be a non-empty string.');
+  if (manifest.mobileColumns !== undefined && (!Number.isSafeInteger(manifest.mobileColumns) || manifest.mobileColumns < 2 || manifest.mobileColumns > 4)) {
+    addError(errors, 'invalid-mobile-columns', 'mobileColumns', 'Mobile grid columns must be an integer from 2 to 4.');
+  }
   if (!Array.isArray(manifest.categories)) addError(errors, 'invalid-categories', 'categories', 'Categories must be an array.');
   if (!Array.isArray(manifest.cards)) addError(errors, 'invalid-cards', 'cards', 'Cards must be an array.');
 

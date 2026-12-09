@@ -122,6 +122,7 @@ Each gallery has one `set-gallery.json` file at its root. The schema version mak
   "schemaVersion": 1,
   "id": "garden-creatures",
   "name": "Garden Creatures",
+  "mobileColumns": 3,
   "filenameTagging": {
     "enabled": true,
     "delimiter": "_",
@@ -195,6 +196,8 @@ Each gallery has one `set-gallery.json` file at its root. The schema version mak
   ]
 }
 ```
+
+`mobileColumns` is optional and controls how many cards appear across the board on phone-sized screens (420px wide or narrower). It must be an integer from 2 to 4 and defaults to 2. On the local setup screen, choose **Phone grid columns** for the selected gallery; the setting is saved in its manifest. This setting does not change tablet or desktop layouts.
 
 ### Image path rules
 

@@ -65,6 +65,21 @@ test('manifest validation allows authoring-incomplete categories and partial car
   assert.equal(validateGalleryManifest(manifest).valid, true);
 });
 
+test('manifest validation accepts optional mobile grid columns only from two to four', () => {
+  const manifest = makeManifest();
+  assert.equal(validateGalleryManifest(manifest).valid, true);
+  for (const mobileColumns of [2, 3, 4]) {
+    manifest.mobileColumns = mobileColumns;
+    assert.equal(validateGalleryManifest(manifest).valid, true);
+  }
+  for (const mobileColumns of [1, 5, 2.5, '3']) {
+    manifest.mobileColumns = mobileColumns;
+    const result = validateGalleryManifest(manifest);
+    assert.equal(result.valid, false);
+    assert.ok(result.errors.some((error) => error.location === 'mobileColumns'));
+  }
+});
+
 test('manifest validation rejects unsafe and duplicate IDs, malformed schema, and alias collisions', () => {
   const manifest = makeManifest();
   manifest.schemaVersion = 2;

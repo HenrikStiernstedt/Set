@@ -5,7 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { createGalleryCatalog } from './gallery-service.js';
 import { createSetGalleryServer } from './index.js';
-import { assignGalleryCardValues, replaceGalleryCardImage } from './editor-mutations.js';
+import { assignGalleryCardValues, replaceGalleryCardImage, saveGalleryMobileColumns } from './editor-mutations.js';
 
 async function makeFixture(t) {
   const root = await fs.mkdtemp(path.join(os.tmpdir(), 'set-gallery-editor-'));
@@ -36,6 +36,20 @@ async function makeFixture(t) {
 }
 
 const pngBytes = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10, 0, 1, 2]);
+
+test('mobile column setting persists per gallery and rejects unsupported values', async (t) => {
+  const fixture = await makeFixture(t);
+  const entry = await fixture.catalog.getEntry('animals');
+  const result = await saveGalleryMobileColumns(entry, 3);
+  const saved = JSON.parse(await fs.readFile(fixture.manifestPath, 'utf8'));
+  assert.deepEqual(result, { ok: true, mobileColumns: 3 });
+  assert.equal(saved.mobileColumns, 3);
+  assert.deepEqual(saved.cards[0].customMetadata, { keep: true });
+  assert.ok(await fs.stat(`${fixture.manifestPath}.bak`));
+  const invalid = await saveGalleryMobileColumns({ ...entry, manifest: saved }, 5);
+  assert.equal(invalid.ok, false);
+  assert.ok(invalid.errors.some((error) => error.location === 'mobileColumns'));
+});
 
 test('manual assignment requires conflict choice, validates values, and keeps other card features', async (t) => {
   const fixture = await makeFixture(t);

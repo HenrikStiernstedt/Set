@@ -95,6 +95,16 @@ export async function assignGalleryCardValues(entry, { cardId, assignments, deci
   return { ok: true, changed: true, cardId };
 }
 
+export async function saveGalleryMobileColumns(entry, mobileColumns) {
+  if (!entry?.manifest || !entry?.manifestPath) recordError('Gallery is unavailable.', 404);
+  const manifest = structuredClone(entry.manifest);
+  manifest.mobileColumns = mobileColumns;
+  const validation = validateGalleryManifest(manifest);
+  if (!validation.valid) return { ok: false, errors: validation.errors };
+  await writeManifestSafely(entry, manifest);
+  return { ok: true, mobileColumns };
+}
+
 export async function replaceGalleryCardImage(entry, { cardId, name, data } = {}) {
   if (!entry?.manifest || !entry?.manifestPath) recordError('Gallery is unavailable.', 404);
   const card = cardForMutation(entry, cardId);

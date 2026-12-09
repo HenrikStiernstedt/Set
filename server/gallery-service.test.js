@@ -99,6 +99,17 @@ test('gallery endpoints preserve health routes, enforce local access, and redact
   assert.equal(localResponse.status, 200);
   assert.equal(localBody.includes(fixture.temporary), false);
   assert.equal(JSON.parse(localBody).galleries[0].counts.usableCards, 81);
+  assert.equal(JSON.parse(localBody).galleries[0].mobileColumns, 2);
+
+  const setting = await fetch(`${base}/api/galleries/animals/editor/mobile-columns`, {
+    method: 'PATCH',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ mobileColumns: 3 }),
+  });
+  assert.equal(setting.status, 200);
+  assert.deepEqual(await setting.json(), { mobileColumns: 3, saved: true });
+  const updatedAvailable = await fetch(`${base}/api/galleries/available`);
+  assert.equal((await updatedAvailable.json()).galleries[0].mobileColumns, 3);
 
   const validation = await fetch(`${base}/api/galleries/animals/validate`, { method: 'POST' });
   assert.equal(validation.status, 200);

@@ -219,7 +219,7 @@ button:focus-visible, a:focus-visible, select:focus-visible, input:focus-visible
 @media (max-width: 420px) {
   .shell { width: calc(100% - 26px); }
   .topbar-right { gap: 10px; }.local-label { font-size: 7px; letter-spacing: .5px; }
-  .board-grid, .board-grid.expanded-board { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .board-grid, .board-grid.expanded-board { grid-template-columns: repeat(var(--mobile-columns, 2), minmax(0, 1fr)); }
   .card-art-image { height: 145px; }
   .scorebar small { font-size: 8px; }.scorebar strong { font-size: 14px; }
   .trophy-cards { gap: 6px; }.trophy-card { padding: 4px; }.trophy-card img { height: 75px; }

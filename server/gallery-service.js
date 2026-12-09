@@ -137,6 +137,12 @@ function countUsableReadiness(manifest, usableCards) {
   };
 }
 
+function mobileColumnsFor(manifest) {
+  return Number.isSafeInteger(manifest?.mobileColumns) && manifest.mobileColumns >= 2 && manifest.mobileColumns <= 4
+    ? manifest.mobileColumns
+    : 2;
+}
+
 function hashFileBytes(buffer) {
   return createHash('sha256').update(buffer).digest('hex');
 }
@@ -201,6 +207,7 @@ export function createGalleryCatalog(configuredRoots) {
     return entries.filter((entry) => entry.id && entry.name && entry.validation.valid).map((entry) => ({
       id: entry.id,
       name: entry.name,
+      mobileColumns: mobileColumnsFor(entry.manifest),
       categories: entry.manifest.categories.map((category) => ({
         id: category.id,
         name: category.name,
@@ -222,6 +229,7 @@ export function createGalleryCatalog(configuredRoots) {
     return {
       id: entry.id,
       name: entry.name,
+      mobileColumns: mobileColumnsFor(manifest),
       filenameTagging: manifest?.filenameTagging ?? null,
       validation: { valid: entry.validation.valid, errors: entry.validation.errors },
       counts: {
