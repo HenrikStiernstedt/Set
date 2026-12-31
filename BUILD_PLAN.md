@@ -64,12 +64,13 @@ Each phase should use a separate plan → implementation → validation loop. Pr
 
 ### 5. Permanent history, setup lists, and image voting
 
+- Resume an in-memory solo game after browser refresh or direct-link navigation using a mode-qualified `/game/solo/<gameId>` URL. The server remains authoritative for game state; a server restart still interrupts an active game until durable recovery is implemented.
 - Persist every started solo game and multiplayer round, score/mistake updates, completion/abandonment/interruption, UTC times, duration, setup label snapshots, player data, game code/session/round.
 - Implement local-only history query/clear, popular and last-played setups derived from history, and session-round totals.
 - Implement durable per-gallery-card per-normalized-username votes (rating, Weird, Interesting), own-vote retrieval, creator-only aggregate/detail views, and local-only clear/export.
 - Give guests clear notice before accepting that names and scores/mistakes are permanently recorded. Treat username voting as unverified identity.
 
-**Done when:** restart/recovery tests verify history survives and active boards do not restore; history-derived lists agree with records; vote updates replace previous votes and access-control tests pass.
+**Done when:** refresh tests verify an active solo board resumes from its URL while server-restart recovery marks games interrupted without restoring active boards; history-derived lists agree with records; vote updates replace previous votes and access-control tests pass.
 
 ### 6. Multiplayer room/lobby and live spectator transport
 
@@ -145,6 +146,8 @@ Each phase should use a separate plan → implementation → validation loop. Pr
 - [x] 3. Local gallery authoring editor
 - [x] 4. Filename-based tagging
 - [ ] 5. Permanent history, setup lists, and image voting
+  - [x] Resume an in-memory solo game after browser refresh via `/game/solo/<gameId>`; restart and exit keep the URL in sync.
+  - [ ] Persist game history, derive setup lists, and implement image voting.
 - [ ] 6. Multiplayer room/lobby and live spectator transport
 - [ ] 7. Multiplayer gameplay and same-code rounds
 - [ ] 8. Hardening, accessibility, and release readiness
@@ -166,6 +169,8 @@ Each phase should use a separate plan → implementation → validation loop. Pr
 - Milestone 4 implemented ahead of the editor at the user's request. Added filename extension/hyphen/numeric/vN parser rules, profile mapping API, whole-gallery dry-run preview, shared unknown-token-to-value mapping saved as aliases, per-image conflict overwrite/ignore and skip decisions, and atomic manifest backup/write. Added an optional filename-tagging panel on the game setup screen so existing image folders can be tagged before the full editor.
 - Validation: `npm test` passed (29 tests covering parser exceptions, unknown token alias mapping, existing invalid card repair, conflict decisions, idempotency, batch-wide mappings, and preview/apply HTTP routes); `npm run build` passed. Browser smoke previewed all 81 Hedgehogs image files and surfaced `1h` and `0f` as unknown tokens for the user to map.
 - Known scope: full gallery editor milestone 3 remains deferred by user request. Filename tagging only previews/applies existing supported images in the configured gallery; it does not create categories or values or import files.
+- Milestone 5 first slice: added `/game/solo/<gameId>` URLs that reload the server-authoritative in-memory board after browser refresh and support browser back/forward navigation. Restart replaces the old game ID; exiting returns to setup. A server restart still loses active in-memory games, as intended until durable history/recovery is implemented.
+- Validation: `npm test` and `npm run build` passed. Game history, derived setup lists, and image voting remain outstanding for milestone 5.
 - Checkpoint commit: `ab9fb2d` — `Implement filename-based gallery tagging`.
 - Follow-up UX fix: canonicalize the active four game categories to their order in `set-gallery.json`, independent of selection click order. Regression test added; `npm test` passed (30 tests) and `npm run build` passed.
 - Category-order checkpoint commit: `8463da1` — `Preserve gallery category order in games`.

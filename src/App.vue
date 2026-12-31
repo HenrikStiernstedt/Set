@@ -14,6 +14,7 @@ const readiness = ref(null);
 const recommendations = ref([]);
 const acknowledgedVariation = ref(false);
 const setupError = ref('');
+const routeError = ref('');
 const showFilenameTagging = ref(false);
 const filenameProfile = ref({ enabled: false, delimiter: '_', slots: [] });
 const filenamePositions = ref({});
@@ -62,6 +63,7 @@ const now = ref(Date.now());
 let clockInterval;
 let messageTimeout;
 
+const soloGamePath = /^\/game\/solo\/([0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12})\/?$/i;
 const activeGallery = computed(() => galleries.value.find((gallery) => gallery.id === selectedGalleryId.value) ?? null);
 const activeGameSeconds = computed(() => game.value ? Math.max(game.value.elapsedSeconds, Math.floor((now.value - game.value._clientStartedAt) / 1000)) : 0);
 const formattedTime = computed(() => `${String(Math.floor(activeGameSeconds.value / 60)).padStart(2, '0')}:${String(activeGameSeconds.value % 60).padStart(2, '0')}`);
@@ -507,8 +509,10 @@ async function startGame() {
   }
 }
 
-function enterGame(nextGame) {
+function enterGame(nextGame, { updateUrl = true, replaceUrl = false } = {}) {
   game.value = { ...nextGame, _clientStartedAt: Date.now() - (nextGame.elapsedSeconds ?? 0) * 1000 };
+  routeError.value = '';
+  if (updateUrl) setSoloGameUrl(game.value.id, replaceUrl);
   selectedCardIds.value = [];
   matchedCards.value = [];
   revealHintIds.value = [];
@@ -530,6 +534,42 @@ function enterGame(nextGame) {
   lightboxOpen.value = false;
   message.value = '';
   window.scrollTo({ top: 0, behavior: 'smooth' });
+}
+
+function setSoloGameUrl(gameId, replace = false) {
+  const nextPath = gameId ? `/game/solo/${encodeURIComponent(gameId)}` : '/';
+  if (window.location.pathname === nextPath) return;
+  const method = replace ? 'replaceState' : 'pushState';
+  window.history[method]({ mode: gameId ? 'solo' : null, gameId: gameId ?? null }, '', nextPath);
+}
+
+function clearActiveGame() {
+  game.value = null;
+  readiness.value = null;
+  selectedCardIds.value = [];
+  lightboxOpen.value = false;
+}
+
+async function syncGameWithUrl() {
+  const match = soloGamePath.exec(window.location.pathname);
+  const gameId = match?.[1];
+  if (!gameId) {
+    routeError.value = '';
+    if (game.value) clearActiveGame();
+    return;
+  }
+  if (game.value?.id === gameId) return;
+
+  const requestedPath = window.location.pathname;
+  try {
+    const result = await requestJson(`/api/games/${encodeURIComponent(gameId)}`);
+    if (window.location.pathname !== requestedPath) return;
+    enterGame(result.game, { updateUrl: false });
+  } catch (error) {
+    if (window.location.pathname !== requestedPath) return;
+    routeError.value = `Unable to resume this solo game: ${error.message}`;
+    setSoloGameUrl(null, true);
+  }
 }
 
 function featureValueId(card, categoryId) {
@@ -745,7 +785,7 @@ async function restartGame() {
   busy.value = true;
   try {
     const result = await requestJson(`/api/games/${game.value.id}/restart`, { method: 'POST', body: '{}' });
-    enterGame(result.game);
+    enterGame(result.game, { replaceUrl: true });
   } catch (error) {
     showMessage(error.message, 'error');
   } finally {
@@ -754,10 +794,8 @@ async function restartGame() {
 }
 
 function exitGame() {
-  game.value = null;
-  readiness.value = null;
-  selectedCardIds.value = [];
-  lightboxOpen.value = false;
+  setSoloGameUrl(null, true);
+  clearActiveGame();
   window.scrollTo({ top: 0, behavior: 'smooth' });
 }
 
@@ -822,14 +860,17 @@ function artSymbol(index, valueId) {
 
 onMounted(async () => {
   await loadGalleries();
+  await syncGameWithUrl();
   clockInterval = setInterval(() => { now.value = Date.now(); }, 1000);
   window.addEventListener('keydown', onKeydown);
+  window.addEventListener('popstate', syncGameWithUrl);
 });
 
 onUnmounted(() => {
   clearInterval(clockInterval);
   clearTimeout(messageTimeout);
   window.removeEventListener('keydown', onKeydown);
+  window.removeEventListener('popstate', syncGameWithUrl);
 });
 </script>
 
@@ -852,6 +893,7 @@ onUnmounted(() => {
           <p class="eyebrow">SOLO GAME · SETUP</p>
           <h1 class="setup-title">Find the <em>connection.</em></h1>
           <p class="intro">Choose a gallery, then select four categories and three values in each. Every combination must have an image before the game can begin.</p>
+          <p v-if="routeError" class="error-text" role="alert">{{ routeError }} Start a new game from setup.</p>
         </div>
         <div class="setup-api" :class="apiStatus"><span class="local-dot"></span>{{ apiMessage }}</div>
       </section>

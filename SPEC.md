@@ -371,8 +371,9 @@ The backend owns the authoritative deck, card selection, and live game state in 
 - An incomplete selection cannot start, displays every missing tuple, and provides ranked alternative value choices (or clearly says none of the evaluated choices is complete).
 - Set validation implements the all-same-or-all-different rule independently across the four categories.
 - The player can start with 12 or 15 cards, find Sets, add three when needed, see match animation and reward lightbox, and restart.
+- An active solo game has a mode-qualified URL (`/game/solo/<gameId>`); refreshing or reopening it resumes the server-authoritative board while that server process is running. Restarting the server interrupts the in-memory game; durable history records it but does not restore its active board or deck.
 - Win/loss completion follows the configured target and exhaustion rules.
-- Every started game appears in permanent local history with its status, times/duration, setup, scores, and mistakes after app restart; interrupted games are marked as such and no active board/deck is restored.
+- Every started game appears in permanent local history with its status, times/duration, setup, scores, and mistakes after app restart; server-interrupted games are marked as such and no active board/deck is restored.
 - Gallery paths are constrained to the manually configured root allowlist and the service is bound to localhost.
 
 ## 10. Gallery authoring requirements

@@ -40,6 +40,8 @@ The server defaults to `127.0.0.1:3001`. For phone testing on a trusted private 
 
 The setup screen lists galleries under `galleryRoots`, lets you choose four categories and three values per category, checks all 81 combinations, and blocks incomplete decks with missing-combination diagnostics and alternative value suggestions. The solo board supports 12/15 starting cards, Set checking, mistakes, replacement cards, Deal 3 when the board has no Set, target/exhaustion completion, restart, timer, and the match reward lightbox.
 
+Active solo games use a `/game/solo/<gameId>` URL, so refreshing or reopening that URL resumes the current board while the backend process remains running. Active games are still held in server memory; restarting the backend ends the live game.
+
 For now, to supply a playable gallery, create or provide a folder under the configured roots with a schema-version-1 `set-gallery.json` and supported image files. Every selected category/value tuple must have a usable image. See [SPEC.md](SPEC.md) for the manifest format. This milestone does not include the visual gallery authoring editor yet.
 
 On the local setup screen, **Phone grid columns** sets the number of cards shown side by side on narrow phone screens for the selected gallery. The setting is saved to that gallery's manifest and defaults to two.
