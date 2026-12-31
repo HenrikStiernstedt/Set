@@ -62,6 +62,18 @@ Each phase should use a separate plan → implementation → validation loop. Pr
 
 **Done when:** parser tests cover the examples and edge cases (suffix, `v1`, `V2`, `v1blue`, numeric-only token, unknown alias, delimiter edge cases); preview is read-only and applying twice creates no duplicate records.
 
+### 4.5. Wildcard cards
+
+- Define the exact manifest marker as the string `"WILD"` in `card.features[categoryId]`. It is a reserved sentinel, not a category value; do not infer wildcards from omitted keys, since partial tags are already valid authoring data.
+- Keep the existing complete 81-tuple deck requirement unchanged. A game must have normal, fully assigned candidates for all 81 tuples; eligible wildcard cards are additional cards shuffled into that deck, never substitutes for missing tuple coverage.
+- A wildcard is eligible when at least one of the four selected categories is explicitly `"WILD"` and every other selected category has either a selected value or `"WILD"`. Missing keys and values outside the current selection do not make an eligible wildcard.
+- Update manifest validation, readiness/deck preparation, and the editor assignment flow to recognize the sentinel without treating it as a real value. Filename-tagging preview/apply should preserve an exact `WILD` token as the sentinel rather than report it as an unknown value.
+- Extend pure Set evaluation so a wildcard in a selected category can match any value in that category. Keep ordinary three-card Set rules unchanged when no wildcard is present; verify wildcard behavior across one, multiple, or all four wildcard categories and interactions with find-Set, reveal, Deal 3, and exhaustion.
+- Include wildcard metadata in safe game-card responses. Render a clear “Wildcard” label in selected-category details/overlays and add a distinctive, restrained sparkle/glow treatment to wildcard cards. Keep the indicator accessible, preserve other card highlights/focus styling, and honor reduced-motion preferences with a static treatment.
+- Document the sentinel and gameplay behavior in the gallery format/specification. Add focused tests for valid/invalid sentinel assignments, readiness remaining 81/81, eligible-card filtering, Set rules, serialization, and visual state hooks.
+
+**Done when:** a fully covered standard deck still starts unchanged; eligible wildcard cards appear as additional cards and can complete valid Sets across every wildcard category; incomplete ordinary coverage is not hidden by wildcards; editor/tagging round-trips `"WILD"`; and the sparkle cue remains visible without impairing accessibility or existing highlights.
+
 ### 5. Permanent history, setup lists, and image voting
 
 - Resume an in-memory solo game after browser refresh or direct-link navigation using a mode-qualified `/game/solo/<gameId>` URL. The server remains authoritative for game state; a server restart still interrupts an active game until durable recovery is implemented.
@@ -145,6 +157,7 @@ Each phase should use a separate plan → implementation → validation loop. Pr
 - [x] 2. Solo game vertical slice
 - [x] 3. Local gallery authoring editor
 - [x] 4. Filename-based tagging
+- [ ] 4.5. Wildcard cards
 - [ ] 5. Permanent history, setup lists, and image voting
   - [x] Resume an in-memory solo game after browser refresh via `/game/solo/<gameId>`; restart and exit keep the URL in sync.
   - [ ] Persist game history, derive setup lists, and implement image voting.
