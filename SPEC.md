@@ -8,7 +8,7 @@ A local web app for solo Set games and invite-only multiplayer games using image
 
 - **Frontend:** Vue 3 with Vite, using native browser APIs and CSS; no UI component library required.
 - **Backend:** Node.js local HTTP server. Use Node's built-in HTTP and filesystem APIs for the first version; avoid a database and unnecessary plugins.
-- **Storage:** Gallery manifests and image assets remain in user folders. App configuration and game statistics live in an app-owned data directory, never in the gallery folder.
+- **Storage:** Gallery manifests and image assets remain in user folders. App configuration and game statistics live in an app-owned `data/` directory, never in the gallery folder. Durable game records and image votes are stored separately with atomic writes and recoverable backups.
 - **Runtime:** By default, the server binds to `127.0.0.1` for solo use. An explicit network-host mode is required for other devices to connect; see the multiplayer networking requirements below.
 - **Gallery editing access:** The gallery editor and all filesystem/manifest mutation operations are local-only, restricted to requests originating from loopback. This avoids adding password/account management to the MVP. Network-connected users may host games using existing configured galleries through the separate room setup flow, which grants no editing rights.
 
@@ -240,6 +240,7 @@ An app-owned `config.json` stores settings independent of galleries:
   "startingBoardSize": 12,
   "maxImageImportBytes": 26214400,
   "networkMode": "local",
+  "allowLanFullAccess": false,
   "bindAddress": "127.0.0.1",
   "port": 3001,
   "publicBaseUrl": null,
@@ -252,7 +253,7 @@ An app-owned `config.json` stores settings independent of galleries:
 - `startingBoardSize` accepts 12 or 15.
 - `targetSets` accepts 1–27.
 - `maxImageImportBytes` defaults to 25 MiB and limits each desktop-dropped image import.
-- `networkMode` is `local` by default. `lan` allows remote game setup/gameplay and safe gallery discovery, while gallery editing and filesystem/admin endpoints remain loopback-only. LAN mode has no authentication and is for trusted private networks only.
+- `networkMode` is `local` by default. `lan` allows remote game setup/gameplay and safe gallery discovery. `allowLanFullAccess` defaults to `false`; when `true` in LAN mode, it allows LAN clients to use all loopback-protected features, including history/vote administration and gallery editing/files. It has no effect in local mode. LAN mode has no authentication, so full access is only for a trusted private network and must be disabled before broader multiplayer access.
 - `bindAddress` defaults to `127.0.0.1`; `0.0.0.0` binds all IPv4 interfaces. The Vite development server remains loopback-bound; use the backend's built-in static server for LAN clients.
 - `port` defaults to 3001 and accepts values from 1 to 65535. The `PORT` environment variable overrides the configured value.
 - `publicBaseUrl` is optional. When set, use it to construct share URLs; otherwise show detected LAN addresses and let the game master choose the address reachable by guests. Do not guess that a private LAN address is internet-accessible.
@@ -342,6 +343,7 @@ The backend owns the authoritative deck, card selection, and live game state in 
 - Never serve paths outside explicitly configured gallery roots and the app's own static assets; canonicalize and enforce this for every request.
 - Handle malformed manifests and missing assets without crashing; display actionable diagnostics.
 - Persist configuration and permanent game history across restarts, including counters for games interrupted by shutdown; do not restore an active board/deck after restart.
+- Store solo history in `data/game-history.json` and per-card votes in `data/card-votes.json`; neither file belongs in a gallery. Preserve and report recoverable data corruption rather than silently replacing an unreadable store.
 - Support modern desktop browsers at common laptop and monitor sizes. Mobile layout is responsive but not a separate game mode.
 - Use semantic controls, keyboard access, visible focus, and reduced-motion support.
 

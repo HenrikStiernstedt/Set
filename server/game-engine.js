@@ -64,7 +64,7 @@ function randomSource(random) {
   return () => randomInt(0, 0x100000000) / 0x100000000;
 }
 
-export function createSoloGame({ manifest, usableCards, allowedRoots = [], selection, startingBoardSize = 12, targetSets = 5, random }) {
+export function createSoloGame({ manifest, usableCards, allowedRoots = [], selection, startingBoardSize = 12, targetSets = 5, sessionId = randomUUID(), random }) {
   if (![12, 15].includes(startingBoardSize)) {
     return { ok: false, status: 400, error: 'Starting board size must be 12 or 15.' };
   }
@@ -100,6 +100,7 @@ export function createSoloGame({ manifest, usableCards, allowedRoots = [], selec
   const game = {
     id: randomUUID(),
     mode: 'solo',
+    sessionId,
     galleryId: manifest.id,
     galleryName: manifest.name,
     sourceManifest: manifest,
@@ -182,6 +183,7 @@ function publicCard(game, card) {
   return {
     id: card.id,
     imageUrl: `/api/games/${game.id}/assets/${tokenForCard(game, card.id)}`,
+    assetToken: tokenForCard(game, card.id),
     features: Object.fromEntries(game.categoryIds.map((categoryId) => {
       const info = categoryInfo.get(categoryId);
       const value = info.values.find((entry) => entry.id === card.features[categoryId]);

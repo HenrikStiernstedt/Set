@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { isLoopbackAddress, requireGameAccess, requireLoopback } from './security.js';
+import { isLoopbackAddress, requireGameAccess, requireLocalAccess, requireLoopback } from './security.js';
 
 test('recognizes IPv4 loopback addresses', () => {
   assert.equal(isLoopbackAddress('127.0.0.1'), true);
@@ -53,4 +53,18 @@ test('LAN game access permits remote peers only in LAN mode', () => {
   assert.equal(localModeCalled, false);
   assert.equal(statusCode, 403);
   assert.equal(lanModeCalled, true);
+});
+
+test('LAN full access overrides local-only routes only when explicitly enabled in LAN mode', () => {
+  const req = { socket: { remoteAddress: '192.168.1.10' } };
+  let allowed = 0;
+  let denied = 0;
+  const res = { writeHead() { denied += 1; }, end() {} };
+
+  requireLocalAccess(req, res, () => { allowed += 1; }, 'lan', true);
+  requireLocalAccess(req, res, () => { allowed += 1; }, 'lan', false);
+  requireLocalAccess(req, res, () => { allowed += 1; }, 'local', true);
+
+  assert.equal(allowed, 1);
+  assert.equal(denied, 2);
 });

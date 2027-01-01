@@ -127,7 +127,7 @@ test('manifest edits refuse to overwrite an external change', async (t) => {
 
 test('loopback editor endpoints persist assignments and image replacements', async (t) => {
   const fixture = await makeFixture(t);
-  const server = createSetGalleryServer({ galleryRoots: [fixture.root] });
+  const server = createSetGalleryServer({ galleryRoots: [fixture.root], dataDirectory: path.join(fixture.root, 'data') });
   await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
   t.after(() => new Promise((resolve, reject) => server.close((error) => error ? reject(error) : resolve())));
   const base = `http://127.0.0.1:${server.address().port}`;

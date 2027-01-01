@@ -49,6 +49,9 @@ const galleryViewOpen = ref(false);
 const galleryViewFilter = ref('all');
 const galleryViewSort = ref('file');
 const galleryViewValueFilter = ref({});
+const galleryFeedback = ref({});
+const galleryCardVotes = ref([]);
+const voteDetailFilter = ref('');
 const galleryLightboxCard = ref(null);
 const galleryEditCard = ref(null);
 const galleryEditValues = ref({});
@@ -56,6 +59,65 @@ const galleryImageMaximized = ref(false);
 const galleryEditorBusy = ref(false);
 const galleryEditorError = ref('');
 const galleryImageInput = ref(null);
+const popularSetups = ref([]);
+const recentSetups = ref([]);
+const setupListsError = ref('');
+const showAllPopularSetups = ref(false);
+const historyOpen = ref(false);
+const historyGames = ref([]);
+const historyLeaderboard = ref([]);
+const historySessionSummary = ref(null);
+const historyTotal = ref(0);
+const historyOffset = ref(0);
+const historyLoading = ref(false);
+const historyError = ref('');
+const historyWarning = ref('');
+const historyFilters = ref({ mode: '', galleryId: '', status: '', from: '', to: '', player: '', sessionId: '' });
+const ongoingGames = ref([]);
+const ongoingGamesOpen = ref(false);
+const ongoingGamesLoading = ref(false);
+const ongoingGamesError = ref('');
+const resumableGamesStorageKey = 'set-gallery-resumable-game-ids';
+const soloGameIdPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+const nameCookie = 'set-gallery-name';
+
+function readResumableGameIds() {
+  const stored = window.localStorage.getItem(resumableGamesStorageKey);
+  if (!stored) return [];
+  const ids = JSON.parse(stored);
+  if (!Array.isArray(ids)) throw new Error('The saved game list has an invalid format.');
+  return [...new Set(ids.filter((id) => typeof id === 'string' && soloGameIdPattern.test(id)))].slice(0, 50);
+}
+
+function saveResumableGameIds(ids) {
+  window.localStorage.setItem(resumableGamesStorageKey, JSON.stringify(ids));
+}
+
+function rememberResumableGame(id) {
+  try {
+    const ids = readResumableGameIds();
+    saveResumableGameIds([id, ...ids.filter((savedId) => savedId !== id)].slice(0, 50));
+  } catch (error) {
+    ongoingGamesError.value = `Unable to save this game in the resume list: ${error.message}`;
+  }
+}
+
+function readNameCookie() {
+  const cookie = document.cookie.split(';').map((part) => part.trim())
+    .find((part) => part.startsWith(`${nameCookie}=`));
+  if (!cookie) return '';
+  try {
+    const name = decodeURIComponent(cookie.slice(nameCookie.length + 1));
+    return name.length <= 24 ? name : '';
+  } catch {
+    return '';
+  }
+}
+
+const voteUsername = ref(readNameCookie());
+const voteValues = ref({});
+const voteBusy = ref({});
+const voteError = ref('');
 const message = ref('');
 const messageType = ref('');
 const busy = ref(false);
@@ -129,8 +191,244 @@ function chooseGallery(galleryId) {
   galleryViewOpen.value = false;
   galleryLightboxCard.value = null;
   galleryEditCard.value = null;
+  galleryFeedback.value = {};
+  galleryCardVotes.value = [];
+  void loadSetupLists(galleryId);
   void loadFilenameProfile(galleryId);
   void refreshReadiness();
+}
+
+async function loadSetupLists(galleryId, expandPopular = false) {
+  if (!isLocalClient.value) return;
+  setupListsError.value = '';
+  showAllPopularSetups.value = expandPopular;
+  try {
+    const encodedId = encodeURIComponent(galleryId);
+    const limit = expandPopular ? '&limit=100' : '';
+    const [popular, recent] = await Promise.all([
+      requestJson(`/api/galleries/${encodedId}/popular-setups?mode=solo${limit}`),
+      expandPopular
+        ? requestJson(`/api/galleries/${encodedId}/recent-setups?mode=solo&limit=100`)
+        : requestJson(`/api/galleries/${encodedId}/recent-setups?mode=solo`),
+    ]);
+    if (selectedGalleryId.value !== galleryId) return;
+    popularSetups.value = popular.setups ?? [];
+    recentSetups.value = recent.setups ?? [];
+    setupListsError.value = popular.warning || recent.warning || '';
+  } catch (error) {
+    if (selectedGalleryId.value === galleryId) setupListsError.value = error.message;
+  }
+}
+
+function applySetupTemplate(template) {
+  if (!template.available) return;
+  selectedCategoryIds.value = template.setup.categories.map((category) => category.id);
+  selectedValues.value = Object.fromEntries(template.setup.categories.map((category) => [
+    category.id,
+    category.values.map((value) => value.id),
+  ]));
+  acknowledgedVariation.value = false;
+  setupError.value = '';
+  void refreshReadiness();
+}
+
+function setupTemplateLabel(template) {
+  return template.setup.categories.map((category) => `${category.name}: ${category.values.map((value) => value.label).join(', ')}`).join(' · ');
+}
+
+function formatTimestamp(timestamp) {
+  if (!timestamp) return '—';
+  const date = new Date(timestamp);
+  return Number.isNaN(date.getTime()) ? '—' : date.toLocaleString();
+}
+
+function formatDuration(seconds) {
+  const safeSeconds = Math.max(0, Number(seconds) || 0);
+  return `${String(Math.floor(safeSeconds / 60)).padStart(2, '0')}:${String(safeSeconds % 60).padStart(2, '0')}`;
+}
+
+async function loadHistory({ append = false } = {}) {
+  if (!isLocalClient.value) return;
+  historyLoading.value = true;
+  historyError.value = '';
+  if (!append) historyOffset.value = 0;
+  const params = new URLSearchParams();
+  for (const [key, value] of Object.entries(historyFilters.value)) {
+    if (value) params.set(key, value);
+  }
+  params.set('limit', '50');
+  params.set('offset', String(historyOffset.value));
+  try {
+    const result = await requestJson(`/api/history?${params}`);
+    historyGames.value = append ? [...historyGames.value, ...result.games] : result.games;
+    historyLeaderboard.value = result.leaderboard ?? [];
+    historyTotal.value = result.total ?? 0;
+    historyWarning.value = result.warning ?? '';
+  } catch (error) {
+    historyError.value = error.message;
+  } finally {
+    historyLoading.value = false;
+  }
+}
+
+function toggleHistory() {
+  historyOpen.value = !historyOpen.value;
+  if (historyOpen.value) void loadHistory();
+}
+
+async function showMoreHistory() {
+  if (historyGames.value.length >= historyTotal.value) return;
+  historyOffset.value += 50;
+  await loadHistory({ append: true });
+}
+
+async function loadHistorySession(sessionId) {
+  try {
+    historySessionSummary.value = await requestJson(`/api/sessions/${encodeURIComponent(sessionId)}`);
+  } catch (error) {
+    historyError.value = error.message;
+  }
+}
+
+async function clearHistory() {
+  if (!window.confirm('Permanently clear all saved game history? Live games will continue, but will not be re-added to history.')) return;
+  historyError.value = '';
+  try {
+    await requestJson('/api/history', { method: 'DELETE', body: JSON.stringify({ confirm: 'CLEAR' }) });
+    await loadHistory();
+    await loadSetupLists(selectedGalleryId.value);
+  } catch (error) {
+    historyError.value = error.message;
+  }
+}
+
+async function downloadVoteExport() {
+  try {
+    const response = await fetch('/api/local/card-votes/export');
+    if (!response.ok) {
+      const data = await response.json().catch(() => ({}));
+      throw new Error(data.error ?? `Export failed (${response.status})`);
+    }
+    const blob = await response.blob();
+    const url = URL.createObjectURL(blob);
+    const anchor = document.createElement('a');
+    anchor.href = url;
+    anchor.download = 'set-gallery-card-votes.json';
+    anchor.click();
+    URL.revokeObjectURL(url);
+  } catch (error) {
+    galleryEditorError.value = error.message;
+  }
+}
+
+async function clearCardVotes() {
+  if (!window.confirm('Permanently clear all saved image votes?')) return;
+  try {
+    await requestJson('/api/local/card-votes', { method: 'DELETE', body: JSON.stringify({ confirm: 'CLEAR' }) });
+    galleryFeedback.value = {};
+    galleryCardVotes.value = [];
+    await refreshGalleryVoteData();
+  } catch (error) {
+    galleryEditorError.value = error.message;
+  }
+}
+
+async function refreshGalleryVoteData(cardId = galleryLightboxCard.value?.id) {
+  if (!activeGallery.value) return;
+  const galleryId = encodeURIComponent(activeGallery.value.id);
+  const feedback = await requestJson(`/api/local/galleries/${galleryId}/card-feedback`);
+  galleryFeedback.value = Object.fromEntries((feedback.feedback ?? []).map((item) => [item.cardId, item]));
+  if (cardId) {
+    const params = new URLSearchParams({ cardId });
+    if (voteDetailFilter.value.trim()) params.set('username', voteDetailFilter.value.trim());
+    const result = await requestJson(`/api/local/galleries/${galleryId}/card-votes?${params}`);
+    if (galleryLightboxCard.value?.id === cardId) galleryCardVotes.value = result.votes ?? [];
+  }
+  if (feedback.warning) galleryEditorError.value = feedback.warning;
+}
+
+function voteStateKey(card, scope) {
+  return scope === 'game' ? `game:${card.assetToken}` : `gallery:${activeGallery.value?.id}:${card.id}`;
+}
+
+function currentVote(card, scope) {
+  return voteValues.value[voteStateKey(card, scope)] ?? { rating: 0, weird: false, interesting: false, updatedAt: null };
+}
+
+async function loadGameVote(card) {
+  if (!game.value || !card?.assetToken || !voteUsername.value.trim()) return;
+  const key = voteStateKey(card, 'game');
+  try {
+    const params = new URLSearchParams({ username: voteUsername.value });
+    const result = await requestJson(`/api/games/${game.value.id}/cards/${encodeURIComponent(card.assetToken)}/vote?${params}`);
+    voteValues.value = { ...voteValues.value, [key]: result.vote };
+  } catch (error) {
+    voteError.value = error.message;
+  }
+}
+
+async function loadGalleryVote(card) {
+  if (!activeGallery.value || !card?.id || !voteUsername.value.trim()) return;
+  const key = voteStateKey(card, 'gallery');
+  try {
+    const params = new URLSearchParams({ username: voteUsername.value });
+    const result = await requestJson(`/api/local/galleries/${encodeURIComponent(activeGallery.value.id)}/cards/${encodeURIComponent(card.id)}/vote?${params}`);
+    voteValues.value = { ...voteValues.value, [key]: result.vote };
+  } catch (error) {
+    voteError.value = error.message;
+  }
+}
+
+async function loadVisibleVotes() {
+  voteError.value = '';
+  voteValues.value = {};
+  try {
+    if (lightboxOpen.value) await Promise.all(matchedCards.value.map(loadGameVote));
+    if (galleryLightboxCard.value) {
+      await Promise.all([loadGalleryVote(galleryLightboxCard.value), refreshGalleryVoteData(galleryLightboxCard.value.id)]);
+    }
+  } catch (error) {
+    voteError.value = error.message;
+  }
+}
+
+function saveVoteUsername() {
+  const name = voteUsername.value.trim();
+  voteUsername.value = name;
+  const maxAge = name ? 31536000 : 0;
+  const secure = window.location.protocol === 'https:' ? '; Secure' : '';
+  document.cookie = `${nameCookie}=${encodeURIComponent(name)}; Max-Age=${maxAge}; Path=/; SameSite=Lax${secure}`;
+  if (name) void loadVisibleVotes();
+  else voteValues.value = {};
+}
+
+async function saveVote(card, scope, kind, value) {
+  if (!voteUsername.value.trim()) {
+    voteError.value = 'Enter a name before voting.';
+    return;
+  }
+  const key = voteStateKey(card, scope);
+  const previous = currentVote(card, scope);
+  const next = { ...previous };
+  if (kind === 'rating') next.rating = previous.rating === value ? 0 : value;
+  else next[kind] = !previous[kind];
+  voteBusy.value = { ...voteBusy.value, [key]: true };
+  voteError.value = '';
+  try {
+    const url = scope === 'game'
+      ? `/api/games/${game.value.id}/cards/${encodeURIComponent(card.assetToken)}/vote`
+      : `/api/local/galleries/${encodeURIComponent(activeGallery.value.id)}/cards/${encodeURIComponent(card.id)}/vote`;
+    const result = await requestJson(url, {
+      method: 'POST',
+      body: JSON.stringify({ username: voteUsername.value, rating: next.rating, weird: next.weird, interesting: next.interesting }),
+    });
+    voteValues.value = { ...voteValues.value, [key]: result.vote };
+    if (scope === 'gallery') await refreshGalleryVoteData(card.id);
+  } catch (error) {
+    voteError.value = error.message;
+  } finally {
+    voteBusy.value = { ...voteBusy.value, [key]: false };
+  }
 }
 
 async function openGalleryViewer() {
@@ -141,6 +439,8 @@ async function openGalleryViewer() {
     galleryViewFilter.value = 'all';
     galleryViewSort.value = 'file';
     galleryLightboxCard.value = null;
+    galleryEditorError.value = '';
+    await refreshGalleryVoteData();
   } catch (error) {
     showMessage(error.message || 'Gallery view unavailable.', 'error');
   }
@@ -154,10 +454,16 @@ function galleryViewCards() {
     if (galleryViewFilter.value === 'images') return galleryView.value.duplicateImageCards ?? [];
     if (galleryViewFilter.value === 'filenames') return galleryView.value.duplicateFilenameCards ?? [];
     if (galleryViewFilter.value === 'tags') return galleryView.value.duplicateFeatureCards ?? [];
+    if (['liked', 'disliked', 'weird', 'interesting'].includes(galleryViewFilter.value)) return galleryView.value.cards ?? [];
     return galleryView.value.cards ?? [];
   })();
 
   const filtered = [...cards].filter((card) => {
+    const feedback = galleryFeedback.value[card.id] ?? {};
+    if (galleryViewFilter.value === 'liked' && !feedback.likes) return false;
+    if (galleryViewFilter.value === 'disliked' && !feedback.dislikes) return false;
+    if (galleryViewFilter.value === 'weird' && !feedback.weird) return false;
+    if (galleryViewFilter.value === 'interesting' && !feedback.interesting) return false;
     const featureSummary = card.featureSummary ?? {};
     return Object.entries(galleryViewValueFilter.value).every(([categoryId, selectedValues]) => {
       const selected = Array.isArray(selectedValues) ? selectedValues : [];
@@ -192,6 +498,20 @@ function openGalleryCard(card) {
   galleryLightboxCard.value = card;
   galleryImageMaximized.value = false;
   galleryEditorError.value = '';
+  galleryCardVotes.value = [];
+  voteDetailFilter.value = '';
+  voteError.value = '';
+  if (voteUsername.value.trim()) void loadGalleryVote(card);
+  void refreshGalleryVoteData(card.id);
+}
+
+async function searchGalleryVoteDetails() {
+  if (!galleryLightboxCard.value) return;
+  try {
+    await refreshGalleryVoteData(galleryLightboxCard.value.id);
+  } catch (error) {
+    voteError.value = error.message;
+  }
 }
 
 function openGalleryCardEditor() {
@@ -511,6 +831,7 @@ async function startGame() {
 
 function enterGame(nextGame, { updateUrl = true, replaceUrl = false } = {}) {
   game.value = { ...nextGame, _clientStartedAt: Date.now() - (nextGame.elapsedSeconds ?? 0) * 1000 };
+  rememberResumableGame(game.value.id);
   routeError.value = '';
   if (updateUrl) setSoloGameUrl(game.value.id, replaceUrl);
   selectedCardIds.value = [];
@@ -533,6 +854,7 @@ function enterGame(nextGame, { updateUrl = true, replaceUrl = false } = {}) {
   };
   lightboxOpen.value = false;
   message.value = '';
+  void loadOngoingGames();
   window.scrollTo({ top: 0, behavior: 'smooth' });
 }
 
@@ -550,12 +872,63 @@ function clearActiveGame() {
   lightboxOpen.value = false;
 }
 
+async function loadOngoingGames() {
+  ongoingGamesLoading.value = true;
+  ongoingGamesError.value = '';
+  try {
+    if (isLocalClient.value) {
+      const result = await requestJson('/api/games/active');
+      ongoingGames.value = result.games ?? [];
+    } else {
+      const ids = readResumableGameIds();
+      const games = await Promise.all(ids.map(async (id) => {
+        try {
+          const result = await requestJson(`/api/games/${encodeURIComponent(id)}`);
+          return result.game.status === 'active' ? { ...result.game, id } : null;
+        } catch (error) {
+          if (error.status === 404) return null;
+          throw error;
+        }
+      }));
+      const activeGames = games.filter(Boolean);
+      saveResumableGameIds(activeGames.map((entry) => entry.id));
+      ongoingGames.value = activeGames;
+    }
+  } catch (error) {
+    ongoingGamesError.value = error.message;
+  } finally {
+    ongoingGamesLoading.value = false;
+  }
+}
+
+function toggleOngoingGames() {
+  ongoingGamesOpen.value = !ongoingGamesOpen.value;
+  if (ongoingGamesOpen.value) void loadOngoingGames();
+}
+
+async function resumeOngoingGame(gameId) {
+  ongoingGamesOpen.value = false;
+  setSoloGameUrl(gameId);
+  await syncGameWithUrl();
+}
+
 async function syncGameWithUrl() {
   const match = soloGamePath.exec(window.location.pathname);
   const gameId = match?.[1];
   if (!gameId) {
     routeError.value = '';
-    if (game.value) clearActiveGame();
+    if (game.value) {
+      const currentGame = game.value;
+      if (currentGame.status === 'active') {
+        try {
+          await requestJson(`/api/games/${currentGame.id}/abandon`, { method: 'POST', body: '{}' });
+        } catch (error) {
+          routeError.value = `Unable to save this game's abandonment: ${error.message}`;
+        }
+      }
+      clearActiveGame();
+      void loadOngoingGames();
+    }
     return;
   }
   if (game.value?.id === gameId) return;
@@ -565,6 +938,7 @@ async function syncGameWithUrl() {
     const result = await requestJson(`/api/games/${encodeURIComponent(gameId)}`);
     if (window.location.pathname !== requestedPath) return;
     enterGame(result.game, { updateUrl: false });
+    await loadOngoingGames();
   } catch (error) {
     if (window.location.pathname !== requestedPath) return;
     routeError.value = `Unable to resume this solo game: ${error.message}`;
@@ -736,12 +1110,15 @@ async function submitSelection() {
     });
     game.value = { ...result.game, _clientStartedAt: game.value._clientStartedAt };
     selectedCardIds.value = [];
+    if (result.game.status !== 'active') void loadOngoingGames();
     if (result.valid) {
       matchedCards.value = result.matched;
       clearRevealHints();
       newlyDealtCardIds.value = result.game.board.filter((card) => !previousIds.has(card.id)).map((card) => card.id);
       lastFocusedElement = document.activeElement;
       lightboxOpen.value = true;
+      voteError.value = '';
+      if (voteUsername.value.trim()) void Promise.all(matchedCards.value.map(loadGameVote));
       await nextTick();
       lightboxCloseButton.value?.focus();
     } else {
@@ -763,6 +1140,7 @@ async function dealThree() {
     const previousIds = new Set(game.value.board.map((card) => card.id));
     const result = await requestJson(`/api/games/${game.value.id}/deal`, { method: 'POST', body: '{}' });
     game.value = { ...result.game, _clientStartedAt: game.value._clientStartedAt };
+    if (result.game.status !== 'active') void loadOngoingGames();
     newlyDealtCardIds.value = result.game.board.filter((card) => !previousIds.has(card.id));
     if (result.dealt === 0) showMessage('No cards remain to deal.', 'info');
   } catch (error) {
@@ -793,10 +1171,24 @@ async function restartGame() {
   }
 }
 
-function exitGame() {
-  setSoloGameUrl(null, true);
-  clearActiveGame();
-  window.scrollTo({ top: 0, behavior: 'smooth' });
+async function exitGame() {
+ if (!game.value) return;
+ const currentGame = game.value;
+ if (busy.value) return;
+ busy.value = true;
+ try {
+   if (currentGame.status === 'active') {
+     await requestJson(`/api/games/${currentGame.id}/abandon`, { method: 'POST', body: '{}' });
+   }
+   setSoloGameUrl(null, true);
+   clearActiveGame();
+   void loadOngoingGames();
+   window.scrollTo({ top: 0, behavior: 'smooth' });
+ } catch (error) {
+   showMessage(`Unable to exit game safely: ${error.message}`, 'error');
+ } finally {
+   busy.value = false;
+ }
 }
 
 function dismissReward() {
@@ -861,6 +1253,7 @@ function artSymbol(index, valueId) {
 onMounted(async () => {
   await loadGalleries();
   await syncGameWithUrl();
+  await loadOngoingGames();
   clockInterval = setInterval(() => { now.value = Date.now(); }, 1000);
   window.addEventListener('keydown', onKeydown);
   window.addEventListener('popstate', syncGameWithUrl);
@@ -883,9 +1276,31 @@ onUnmounted(() => {
       </a>
       <div class="topbar-right">
         <span class="local-label"><span class="local-dot"></span> PRIVATE BY DESIGN</span>
+        <button class="text-button" :aria-expanded="ongoingGamesOpen" aria-controls="ongoing-games-panel" @click="toggleOngoingGames">Ongoing games ({{ ongoingGames.length }})</button>
+        <button v-if="!game && isLocalClient" class="text-button" @click="toggleHistory">{{ historyOpen ? 'Close history' : 'Game history' }}</button>
         <button v-if="game" class="text-button" @click="exitGame">Exit game</button>
       </div>
     </header>
+
+    <section v-if="ongoingGamesOpen" id="ongoing-games-panel" class="ongoing-games-panel" aria-labelledby="ongoing-games-heading">
+      <div class="section-title-row">
+        <div><p class="eyebrow">LIVE ON THIS SERVER</p><h2 id="ongoing-games-heading">Ongoing games</h2></div>
+        <button class="secondary-button" :disabled="ongoingGamesLoading" @click="loadOngoingGames">{{ ongoingGamesLoading ? 'Refreshing…' : 'Refresh' }}</button>
+      </div>
+      <p v-if="!isLocalClient" class="helper-copy">Showing games opened in this browser. To resume a game from another device, use its game URL.</p>
+      <p v-if="ongoingGamesError" class="error-text" role="alert">{{ ongoingGamesError }}</p>
+      <p v-else-if="!ongoingGames.length && !ongoingGamesLoading" class="helper-copy">No games are currently in progress.</p>
+      <ul v-else class="ongoing-game-list">
+        <li v-for="entry in ongoingGames" :key="entry.id" class="ongoing-game">
+          <div>
+            <strong>{{ entry.gallery.name }}</strong>
+            <small>{{ formatTimestamp(entry.startedAt) }} · {{ entry.score }} Sets · {{ entry.mistakes }} mistakes · {{ formatDuration(entry.elapsedSeconds) }}</small>
+            <small>{{ entry.categories.map((category) => `${category.name}: ${category.values.map((value) => value.label).join(', ')}`).join(' · ') }}</small>
+          </div>
+          <button class="secondary-button" @click="resumeOngoingGame(entry.id)">{{ game?.id === entry.id ? 'Continue' : 'Resume' }}</button>
+        </li>
+      </ul>
+    </section>
 
     <template v-if="!game">
       <section class="setup-heading">
@@ -896,6 +1311,46 @@ onUnmounted(() => {
           <p v-if="routeError" class="error-text" role="alert">{{ routeError }} Start a new game from setup.</p>
         </div>
         <div class="setup-api" :class="apiStatus"><span class="local-dot"></span>{{ apiMessage }}</div>
+      </section>
+
+      <section v-if="historyOpen && isLocalClient" class="history-panel" aria-labelledby="history-heading">
+        <div class="section-title-row">
+          <div><p class="eyebrow">LOCAL ARCHIVE</p><h2 id="history-heading">Game history</h2></div>
+          <button class="secondary-button" :disabled="historyLoading" @click="loadHistory">{{ historyLoading ? 'Loading…' : 'Refresh' }}</button>
+        </div>
+        <p v-if="historyWarning" class="validation-note" role="status">{{ historyWarning }}</p>
+        <div class="history-filters">
+          <label class="form-field">Mode<select v-model="historyFilters.mode" @change="loadHistory()"><option value="">All modes</option><option value="solo">Solo</option><option value="multiplayer">Multiplayer</option></select></label>
+          <label class="form-field">Gallery<select v-model="historyFilters.galleryId" @change="loadHistory()"><option value="">All galleries</option><option v-for="gallery in galleries" :key="gallery.id" :value="gallery.id">{{ gallery.name }}</option></select></label>
+          <label class="form-field">Result<select v-model="historyFilters.status" @change="loadHistory()"><option value="">All results</option><option value="active">Active</option><option value="won">Won</option><option value="completed">Completed</option><option value="abandoned">Abandoned</option><option value="interrupted">Interrupted</option></select></label>
+          <label class="form-field">From<input v-model="historyFilters.from" type="date" @change="loadHistory()" /></label>
+          <label class="form-field">To<input v-model="historyFilters.to" type="date" @change="loadHistory()" /></label>
+          <label class="form-field">Player<input v-model="historyFilters.player" placeholder="Name" @change="loadHistory()" /></label>
+          <label class="form-field">Session ID<input v-model="historyFilters.sessionId" placeholder="Session ID" @change="loadHistory()" /></label>
+        </div>
+        <p v-if="historyError" class="error-text" role="alert">{{ historyError }}</p>
+        <div class="history-layout">
+          <section class="history-results" aria-label="Game records">
+            <div class="history-list-heading"><strong>{{ historyTotal }} game{{ historyTotal === 1 ? '' : 's' }}</strong><button class="text-button danger-text" :disabled="historyLoading" @click="clearHistory">Clear history</button></div>
+            <p v-if="!historyGames.length && !historyLoading" class="helper-copy">No games match these filters.</p>
+            <article v-for="entry in historyGames" :key="entry.id" class="history-record">
+              <div class="history-record-heading"><strong>{{ entry.galleryName }} · {{ entry.status }}</strong><time>{{ formatTimestamp(entry.startedAt) }}</time></div>
+              <p>{{ entry.setup.categories.map((category) => `${category.name}: ${category.values.map((value) => value.label).join(', ')}`).join(' · ') }}</p>
+              <small>{{ entry.players[0]?.score ?? 0 }} Sets · {{ entry.players[0]?.mistakes ?? 0 }} mistakes · {{ formatDuration(entry.durationSeconds) }} · {{ entry.id }}</small>
+              <button class="link-button history-session-link" @click="loadHistorySession(entry.sessionId)">View rematch session totals</button>
+            </article>
+            <button v-if="historyGames.length < historyTotal" class="secondary-button" :disabled="historyLoading" @click="showMoreHistory">{{ historyLoading ? 'Loading…' : 'Show more games' }}</button>
+          </section>
+          <section class="history-leaderboard" aria-label="Solo leaderboard">
+            <h3>Solo wins</h3>
+            <p v-if="!historyLeaderboard.length" class="helper-copy">No wins recorded yet.</p>
+            <ol><li v-for="(entry, index) in historyLeaderboard" :key="entry.id"><span>{{ index + 1 }}. {{ entry.galleryName }}</span><small>{{ formatDuration(entry.durationSeconds) }} · {{ entry.players[0]?.mistakes ?? 0 }} mistakes</small></li></ol>
+          </section>
+        </div>
+        <section v-if="historySessionSummary" class="session-summary" aria-live="polite">
+          <div class="history-list-heading"><strong>{{ historySessionSummary.roundCount }}-round session · {{ historySessionSummary.galleryName }}</strong><button class="text-button" @click="historySessionSummary = null">Close</button></div>
+          <p v-for="player in historySessionSummary.players" :key="player.id">{{ player.displayName }} · {{ player.score }} Sets total · {{ player.mistakes }} mistakes</p>
+        </section>
       </section>
 
       <section v-if="!galleries.length" class="empty-state">
@@ -917,6 +1372,25 @@ onUnmounted(() => {
           </div>
         </section>
 
+        <section v-if="activeGallery && isLocalClient" class="setup-templates" aria-labelledby="setup-templates-heading">
+          <div class="section-title-row"><div><p class="eyebrow">FROM YOUR HISTORY</p><h2 id="setup-templates-heading">Setup templates</h2></div><button class="link-button" :disabled="!popularSetups.length" @click="loadSetupLists(activeGallery.id, !showAllPopularSetups)">{{ showAllPopularSetups ? 'Show top 10' : 'Show more popular' }}</button></div>
+          <p v-if="setupListsError" class="error-text" role="alert">{{ setupListsError }}</p>
+          <div class="setup-template-columns">
+            <div><h3>Most played</h3><p v-if="!popularSetups.length" class="helper-copy">Your played setups will appear here.</p>
+              <button v-for="template in popularSetups" :key="template.setupId" class="setup-template" :disabled="!template.available" @click="applySetupTemplate(template)">
+                <span><strong>{{ template.count }} plays</strong><small>{{ setupTemplateLabel(template) }}</small></span>
+                <em v-if="template.availability === 'stale'">Unavailable · setup changed</em><em v-else-if="template.availability === 'renamed'">Some labels renamed</em>
+              </button>
+            </div>
+            <div><h3>Last played</h3><p v-if="!recentSetups.length" class="helper-copy">Recent setups will appear here.</p>
+              <button v-for="template in recentSetups.slice(0, showAllPopularSetups ? 100 : 5)" :key="template.setupId" class="setup-template" :disabled="!template.available" @click="applySetupTemplate(template)">
+                <span><strong>{{ formatTimestamp(template.lastPlayedAt) }} · {{ template.count }} play{{ template.count === 1 ? '' : 's' }}</strong><small>{{ setupTemplateLabel(template) }}</small></span>
+                <em v-if="template.availability === 'stale'">Unavailable · setup changed</em><em v-else-if="template.availability === 'renamed'">Some labels renamed</em>
+              </button>
+            </div>
+          </div>
+        </section>
+
         <section v-if="activeGallery && isLocalClient" class="gallery-view-panel" aria-labelledby="gallery-view-heading">
           <div class="section-title-row"><div><p class="eyebrow">02 / GALLERY VIEW</p><h2 id="gallery-view-heading">Inspect gallery records</h2></div><button class="secondary-button" @click="openGalleryViewer">Open gallery view</button></div>
           <div v-if="galleryViewOpen && galleryView" class="gallery-view-body">
@@ -927,6 +1401,10 @@ onUnmounted(() => {
               <button class="gallery-filter" :class="{ active: galleryViewFilter === 'images' }" @click="galleryViewFilter = 'images'">Duplicate images {{ galleryView.duplicateImageCards.length }}</button>
               <button class="gallery-filter" :class="{ active: galleryViewFilter === 'tags' }" @click="galleryViewFilter = 'tags'">Duplicate tags {{ galleryView.duplicateFeatureCards.length }}</button>
               <button class="gallery-filter" :class="{ active: galleryViewFilter === 'filenames' }" @click="galleryViewFilter = 'filenames'">Duplicate filenames {{ galleryView.duplicateFilenameCards.length }}</button>
+              <button class="gallery-filter" :class="{ active: galleryViewFilter === 'liked' }" @click="galleryViewFilter = 'liked'">Liked</button>
+              <button class="gallery-filter" :class="{ active: galleryViewFilter === 'disliked' }" @click="galleryViewFilter = 'disliked'">Disliked</button>
+              <button class="gallery-filter" :class="{ active: galleryViewFilter === 'weird' }" @click="galleryViewFilter = 'weird'">Weird</button>
+              <button class="gallery-filter" :class="{ active: galleryViewFilter === 'interesting' }" @click="galleryViewFilter = 'interesting'">Interesting</button>
             </div>
             <div class="gallery-toolbar">
               <label class="form-field inline-form-field">Sort
@@ -936,7 +1414,7 @@ onUnmounted(() => {
                   <option value="duplicates">Duplicates first</option>
                 </select>
               </label>
-              <button class="secondary-button" @click="galleryViewOpen = false">Close</button>
+              <div class="vote-admin-actions"><button class="secondary-button" @click="downloadVoteExport">Export votes</button><button class="secondary-button" @click="clearCardVotes">Clear votes</button><button class="secondary-button" @click="galleryViewOpen = false">Close</button></div>
             </div>
             <div class="gallery-value-filters">
               <div v-for="category in (galleryView?.categories ?? [])" :key="category.id" class="gallery-value-filter-group">
@@ -949,7 +1427,7 @@ onUnmounted(() => {
             <div class="gallery-grid">
               <button v-for="card in galleryViewCards()" :key="card.id" class="gallery-thumb" :aria-label="`Edit card ${card.id}`" @click="openGalleryCard(card)">
                 <img :src="galleryCardImageUrl(card)" :alt="`Gallery card ${card.id}`" />
-                <span class="gallery-thumb-meta">{{ card.missingCategoryIds.length ? `Missing ${card.missingCategoryIds.length}` : 'Complete' }}</span>
+                <span class="gallery-thumb-meta">{{ card.missingCategoryIds.length ? `Missing ${card.missingCategoryIds.length}` : 'Complete' }} · ♥ {{ galleryFeedback[card.id]?.likes ?? 0 }}</span>
                 <span class="gallery-thumb-edit">Edit card</span>
               </button>
             </div>
@@ -1098,7 +1576,9 @@ onUnmounted(() => {
         <section class="reward-lightbox" role="dialog" aria-modal="true" aria-labelledby="reward-title">
           <button ref="lightboxCloseButton" class="lightbox-close" aria-label="Close matched cards" @click="dismissReward">×</button>
           <p class="eyebrow">SET FOUND</p><h2 id="reward-title">A lovely connection.</h2>
-          <div class="trophy-cards"><article v-for="card in matchedCards" :key="card.id" class="trophy-card"><img :src="card.imageUrl" alt="Matched game card" /><dl><div v-for="category in game.categories" :key="category.id"><dt>{{ category.name }}</dt><dd>{{ card.features[category.id]?.label }}</dd></div></dl></article></div>
+          <div class="vote-identity"><label class="form-field">Name for your votes<input v-model="voteUsername" maxlength="24" autocomplete="nickname" placeholder="Enter a name to vote" @change="saveVoteUsername" /></label><small>Names are not verified. Reusing a name shares and replaces that name’s vote for each image.</small></div>
+          <p v-if="voteError" class="error-text" role="alert">{{ voteError }}</p>
+          <div class="trophy-cards"><article v-for="card in matchedCards" :key="card.id" class="trophy-card"><img :src="card.imageUrl" alt="Matched game card" /><dl><div v-for="category in game.categories" :key="category.id"><dt>{{ category.name }}</dt><dd>{{ card.features[category.id]?.label }}</dd></div></dl><div class="card-vote-controls"><button class="vote-button" :class="{ active: currentVote(card, 'game').rating === 1 }" :aria-pressed="currentVote(card, 'game').rating === 1" :disabled="!voteUsername.trim() || voteBusy[voteStateKey(card, 'game')]" @click="saveVote(card, 'game', 'rating', 1)">👍 Like</button><button class="vote-button" :class="{ active: currentVote(card, 'game').rating === -1 }" :aria-pressed="currentVote(card, 'game').rating === -1" :disabled="!voteUsername.trim() || voteBusy[voteStateKey(card, 'game')]" @click="saveVote(card, 'game', 'rating', -1)">👎 Dislike</button><button class="vote-button" :class="{ active: currentVote(card, 'game').weird }" :aria-pressed="currentVote(card, 'game').weird" :disabled="!voteUsername.trim() || voteBusy[voteStateKey(card, 'game')]" @click="saveVote(card, 'game', 'weird')">Weird</button><button class="vote-button" :class="{ active: currentVote(card, 'game').interesting }" :aria-pressed="currentVote(card, 'game').interesting" :disabled="!voteUsername.trim() || voteBusy[voteStateKey(card, 'game')]" @click="saveVote(card, 'game', 'interesting')">Interesting…</button></div></article></div>
           <button class="primary-button continue-button" @click="dismissReward">{{ game?.status === 'active' ? 'Keep playing' : 'See results' }} <span aria-hidden="true">→</span></button>
         </section>
       </div>
@@ -1123,6 +1603,15 @@ onUnmounted(() => {
               <dd>{{ galleryLightboxCard.featureSummary?.[category.id] ? valueName(category.id, galleryLightboxCard.featureSummary[category.id]) : 'Missing' }}</dd>
             </div>
           </dl>
+          <section class="gallery-card-feedback" aria-label="Image ratings">
+            <h3>Image feedback</h3>
+            <p class="feedback-summary">👍 {{ galleryFeedback[galleryLightboxCard.id]?.likes ?? 0 }} · 👎 {{ galleryFeedback[galleryLightboxCard.id]?.dislikes ?? 0 }} · Weird {{ galleryFeedback[galleryLightboxCard.id]?.weird ?? 0 }} · Interesting {{ galleryFeedback[galleryLightboxCard.id]?.interesting ?? 0 }} · Net {{ galleryFeedback[galleryLightboxCard.id]?.netPopularity ?? 0 }}</p>
+            <div class="vote-identity"><label class="form-field">Name for your votes<input v-model="voteUsername" maxlength="24" autocomplete="nickname" placeholder="Enter a name to vote" @change="saveVoteUsername" /></label><small>Names are not verified. Reusing a name shares and replaces that name’s vote for each image.</small></div>
+            <div class="card-vote-controls"><button class="vote-button" :class="{ active: currentVote(galleryLightboxCard, 'gallery').rating === 1 }" :aria-pressed="currentVote(galleryLightboxCard, 'gallery').rating === 1" :disabled="!voteUsername.trim() || voteBusy[voteStateKey(galleryLightboxCard, 'gallery')]" @click="saveVote(galleryLightboxCard, 'gallery', 'rating', 1)">👍 Like</button><button class="vote-button" :class="{ active: currentVote(galleryLightboxCard, 'gallery').rating === -1 }" :aria-pressed="currentVote(galleryLightboxCard, 'gallery').rating === -1" :disabled="!voteUsername.trim() || voteBusy[voteStateKey(galleryLightboxCard, 'gallery')]" @click="saveVote(galleryLightboxCard, 'gallery', 'rating', -1)">👎 Dislike</button><button class="vote-button" :class="{ active: currentVote(galleryLightboxCard, 'gallery').weird }" :aria-pressed="currentVote(galleryLightboxCard, 'gallery').weird" :disabled="!voteUsername.trim() || voteBusy[voteStateKey(galleryLightboxCard, 'gallery')]" @click="saveVote(galleryLightboxCard, 'gallery', 'weird')">Weird</button><button class="vote-button" :class="{ active: currentVote(galleryLightboxCard, 'gallery').interesting }" :aria-pressed="currentVote(galleryLightboxCard, 'gallery').interesting" :disabled="!voteUsername.trim() || voteBusy[voteStateKey(galleryLightboxCard, 'gallery')]" @click="saveVote(galleryLightboxCard, 'gallery', 'interesting')">Interesting…</button></div>
+            <p v-if="voteError" class="error-text" role="alert">{{ voteError }}</p>
+            <label class="form-field vote-detail-filter">Filter voter names<input v-model="voteDetailFilter" maxlength="24" placeholder="Username" @change="searchGalleryVoteDetails" /></label>
+            <details class="vote-detail-list" open><summary>Creator vote details ({{ galleryCardVotes.length }})</summary><ul><li v-for="vote in galleryCardVotes" :key="`${vote.usernameKey}-${vote.cardId}`">{{ vote.username }} · {{ vote.rating === 1 ? 'Like' : vote.rating === -1 ? 'Dislike' : 'No rating' }}<span v-if="vote.weird"> · Weird</span><span v-if="vote.interesting"> · Interesting</span></li></ul></details>
+          </section>
           <div class="gallery-lightbox-actions"><button class="primary-button" @click="openGalleryCardEditor">Edit this card</button></div>
         </section>
       </div>

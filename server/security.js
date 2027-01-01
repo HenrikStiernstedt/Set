@@ -35,3 +35,11 @@ export function requireGameAccess(req, res, next, networkMode = 'local') {
   }
   requireLoopback(req, res, next);
 }
+
+export function requireLocalAccess(req, res, next, networkMode = 'local', allowLanFullAccess = false) {
+  if (networkMode === 'lan' && allowLanFullAccess) {
+    next();
+    return;
+  }
+  requireLoopback(req, res, next);
+}

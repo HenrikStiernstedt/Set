@@ -24,7 +24,7 @@ On other platforms, open two terminals in the project directory:
 
 Open the Vite URL printed in the second terminal (normally `http://127.0.0.1:5173`). Vite proxies `/api` to the Node service using the configured `bindAddress` and `port`.
 
-The server defaults to `127.0.0.1:3001`. For phone testing on a trusted private network, set `"networkMode": "lan"`, `"bindAddress": "0.0.0.0"`, and a `"port"` in `config.json`; `PORT` overrides the configured port. Build and run the backend (`npm run build` then `npm start`), then open `http://<PC-LAN-IP>:<port>` on the phone. LAN mode permits game setup and gameplay and exposes only safe gallery metadata; gallery editing and filesystem APIs remain loopback-only. The Vite dev server remains loopback-bound. LAN mode has no authentication, so do not expose the server to an untrusted network or the internet.
+The server defaults to `127.0.0.1:3001`. For phone testing on a trusted private network, set `"networkMode": "lan"`, `"bindAddress": "0.0.0.0"`, and a `"port"` in `config.json`; `PORT` overrides the configured port. Set `"allowLanFullAccess": true` to let LAN clients use all features, including history, cheats, voting administration, and gallery editing. It defaults to `false`, preserving loopback-only access to those features. Build and run the backend (`npm run build` then `npm start`), then open `http://<PC-LAN-IP>:<port>` on the phone. `127.0.0.1` on the phone refers to the phone itself, not the PC. LAN mode has no authentication; full access exposes administrative and filesystem features to every reachable LAN client. Use it only on a trusted private network and turn it off before enabling multiplayer or exposing the server more broadly. The Vite dev server remains loopback-bound.
 
 ## Build and verify
 
@@ -40,7 +40,13 @@ The server defaults to `127.0.0.1:3001`. For phone testing on a trusted private 
 
 The setup screen lists galleries under `galleryRoots`, lets you choose four categories and three values per category, checks all 81 combinations, and blocks incomplete decks with missing-combination diagnostics and alternative value suggestions. The solo board supports 12/15 starting cards, Set checking, mistakes, replacement cards, Deal 3 when the board has no Set, target/exhaustion completion, restart, timer, and the match reward lightbox.
 
-Active solo games use a `/game/solo/<gameId>` URL, so refreshing or reopening that URL resumes the current board while the backend process remains running. Active games are still held in server memory; restarting the backend ends the live game.
+Active solo games use a `/game/solo/<gameId>` URL, so refreshing or reopening that URL resumes the current board while the backend process remains running. You can also open **Ongoing games** in the top bar and choose **Resume**. On a LAN client, this list tracks games opened in that browser without exposing other clients' active games. The local history records game starts, score/mistake changes, completion, abandonment, and interruption; a backend restart marks saved active games interrupted but does not restore their boards.
+
+### History, setup templates, and image voting
+
+Open **Game history** from setup to browse and filter saved solo games, view rematch-session totals, and clear history. Popular and last-played setup templates are derived from started games and can be applied before editing the setup. Local history is stored in the app-owned `data/game-history.json`.
+
+The solo match reward and local gallery lightbox let you rate images as Like, Dislike, Weird, or Interesting. Votes are stored separately in `data/card-votes.json`; usernames are unverified, normalized case-insensitively, and share/replace votes when reused. Your entered name is remembered for one year in a same-origin cookie (it is a convenience, not authentication). The local gallery view shows aggregate feedback, filters cards by vote signals, lists voter details, and offers vote export/clear. The app-owned data files use atomic writes and `.bak` recovery copies. Multiplayer history and room-scoped voting UI are not implemented yet.
 
 For now, to supply a playable gallery, create or provide a folder under the configured roots with a schema-version-1 `set-gallery.json` and supported image files. Every selected category/value tuple must have a usable image. See [SPEC.md](SPEC.md) for the manifest format. This milestone does not include the visual gallery authoring editor yet.
 

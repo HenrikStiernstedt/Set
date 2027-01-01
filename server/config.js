@@ -30,6 +30,7 @@ export function resolveServerConfig(config = readAppConfig(), env = process.env)
     ? config.bindAddress
     : defaultBindAddress;
   const networkMode = config.networkMode === 'lan' ? 'lan' : 'local';
+  const allowLanFullAccess = networkMode === 'lan' && config.allowLanFullAccess === true;
 
-  return { bindAddress, networkMode, port };
+  return { bindAddress, networkMode, allowLanFullAccess, port };
 }

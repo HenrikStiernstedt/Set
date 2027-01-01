@@ -154,7 +154,10 @@ test('preview accepts an invalid existing card-feature record so filename taggin
 
 test('local filename preview/apply endpoints persist tags and stay loopback protected', async (t) => {
   const fixture = await makeGallery(t);
-  const server = createSetGalleryServer({ galleryRoots: [path.dirname(path.dirname(fixture.galleryDirectory))] });
+  const server = createSetGalleryServer({
+    galleryRoots: [path.dirname(path.dirname(fixture.galleryDirectory))],
+    dataDirectory: path.join(path.dirname(path.dirname(fixture.galleryDirectory)), 'data'),
+  });
   await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
   t.after(() => new Promise((resolve, reject) => server.close((error) => error ? reject(error) : resolve())));
   const base = `http://127.0.0.1:${server.address().port}`;
@@ -210,7 +213,10 @@ test('drop preview reuses identical bytes and only copies genuinely new imports'
 
 test('gallery viewer returns cards with missing values and duplicate diagnostics', async (t) => {
   const fixture = await makeGallery(t);
-  const server = createSetGalleryServer({ galleryRoots: [path.dirname(path.dirname(fixture.galleryDirectory))] });
+  const server = createSetGalleryServer({
+    galleryRoots: [path.dirname(path.dirname(fixture.galleryDirectory))],
+    dataDirectory: path.join(path.dirname(path.dirname(fixture.galleryDirectory)), 'data'),
+  });
   await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
   t.after(() => new Promise((resolve, reject) => server.close((error) => error ? reject(error) : resolve())));
   const base = `http://127.0.0.1:${server.address().port}`;

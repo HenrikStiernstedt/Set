@@ -76,11 +76,12 @@ Each phase should use a separate plan → implementation → validation loop. Pr
 
 ### 5. Permanent history, setup lists, and image voting
 
-- Resume an in-memory solo game after browser refresh or direct-link navigation using a mode-qualified `/game/solo/<gameId>` URL. The server remains authoritative for game state; a server restart still interrupts an active game until durable recovery is implemented.
+- Resume an in-memory solo game after browser refresh or direct-link navigation using a mode-qualified `/game/solo/<gameId>` URL. The server remains authoritative for game state; after a server restart, durable history marks active games interrupted but does not restore their boards.
 - Persist every started solo game and multiplayer round, score/mistake updates, completion/abandonment/interruption, UTC times, duration, setup label snapshots, player data, game code/session/round.
 - Implement local-only history query/clear, popular and last-played setups derived from history, and session-round totals.
 - Implement durable per-gallery-card per-normalized-username votes (rating, Weird, Interesting), own-vote retrieval, creator-only aggregate/detail views, and local-only clear/export.
 - Give guests clear notice before accepting that names and scores/mistakes are permanently recorded. Treat username voting as unverified identity.
+- Implemented in this milestone so far: solo history, solo setup lists/session totals, and image-voting storage/UI. Multiplayer-round persistence and the pre-accept guest notice remain dependent on milestones 6–7.
 
 **Done when:** refresh tests verify an active solo board resumes from its URL while server-restart recovery marks games interrupted without restoring active boards; history-derived lists agree with records; vote updates replace previous votes and access-control tests pass.
 
@@ -160,7 +161,10 @@ Each phase should use a separate plan → implementation → validation loop. Pr
 - [ ] 4.5. Wildcard cards
 - [ ] 5. Permanent history, setup lists, and image voting
   - [x] Resume an in-memory solo game after browser refresh via `/game/solo/<gameId>`; restart and exit keep the URL in sync.
-  - [ ] Persist game history, derive setup lists, and implement image voting.
+  - [x] Persist solo game starts, counters, outcomes, abandonment, and restart interruption; provide local-only query/clear and corruption recovery.
+  - [x] Derive popular/last-played solo setup templates and rematch-session totals from history.
+  - [x] Persist image votes and provide own-vote, aggregate/detail, export, and clear flows.
+  - [ ] Persist multiplayer rounds/player totals and show the guest data-recording notice before acceptance (depends on milestones 6–7).
 - [ ] 6. Multiplayer room/lobby and live spectator transport
 - [ ] 7. Multiplayer gameplay and same-code rounds
 - [ ] 8. Hardening, accessibility, and release readiness
@@ -182,8 +186,8 @@ Each phase should use a separate plan → implementation → validation loop. Pr
 - Milestone 4 implemented ahead of the editor at the user's request. Added filename extension/hyphen/numeric/vN parser rules, profile mapping API, whole-gallery dry-run preview, shared unknown-token-to-value mapping saved as aliases, per-image conflict overwrite/ignore and skip decisions, and atomic manifest backup/write. Added an optional filename-tagging panel on the game setup screen so existing image folders can be tagged before the full editor.
 - Validation: `npm test` passed (29 tests covering parser exceptions, unknown token alias mapping, existing invalid card repair, conflict decisions, idempotency, batch-wide mappings, and preview/apply HTTP routes); `npm run build` passed. Browser smoke previewed all 81 Hedgehogs image files and surfaced `1h` and `0f` as unknown tokens for the user to map.
 - Known scope: full gallery editor milestone 3 remains deferred by user request. Filename tagging only previews/applies existing supported images in the configured gallery; it does not create categories or values or import files.
-- Milestone 5 first slice: added `/game/solo/<gameId>` URLs that reload the server-authoritative in-memory board after browser refresh and support browser back/forward navigation. Restart replaces the old game ID; exiting returns to setup. A server restart still loses active in-memory games, as intended until durable history/recovery is implemented.
-- Validation: `npm test` and `npm run build` passed. Game history, derived setup lists, and image voting remain outstanding for milestone 5.
+- Milestone 5 first slice: added `/game/solo/<gameId>` URLs that reload the server-authoritative in-memory board after browser refresh and support browser back/forward navigation. Restart replaces the old game ID; exiting returns to setup. At that point, a server restart still lost active in-memory games; the milestone 5 implementation below now records them as interrupted without restoring their boards.
+- Validation at that checkpoint: `npm test` and `npm run build` passed. Durable history, derived setup lists, and image voting were then outstanding for milestone 5.
 - Checkpoint commit: `ab9fb2d` — `Implement filename-based gallery tagging`.
 - Follow-up UX fix: canonicalize the active four game categories to their order in `set-gallery.json`, independent of selection click order. Regression test added; `npm test` passed (30 tests) and `npm run build` passed.
 - Category-order checkpoint commit: `8463da1` — `Preserve gallery category order in games`.
@@ -194,6 +198,9 @@ Each phase should use a separate plan → implementation → validation loop. Pr
 - Remaining milestone 3 work: category/value create/rename/delete, file browser and explicit rescan workflows, and completing the staged desktop-import preview/apply lifecycle and its ambiguity/cancel cleanup requirements. Milestone 3 remains unchecked.
 - Milestone 9 complete (2026-10-04): added board-level Reveal one/two/three using the server-authoritative Set finder, category highlighting, Fade invalid, Highlight new cards, and category overlays. Reveal ignores current selection and returns the same board-selected Set regardless of other card states; reveal modes clear after a successful match, while persistent display modes remain active. Card cues have distinct selected-outline, reveal-shake, and new-card-shadow treatments; hover no longer overrides them, and newly introduced cards appear without an entry delay.
 - Validation: `npm test` passed (40 tests, including reveal API and selection-independence regressions); `npm run build` passed. Cheat availability policy, per-gallery overrides, pre-game activation, and use history remain milestone 10 scope.
+- Milestone 5 solo slice: added atomic app-owned JSON stores for permanent game history and image votes, last-known-good backup recovery with corruption warnings, start/counter/outcome/abandonment/restart records, startup interruption marking, local-only history filters/clear, solo leaderboard, popular and last-played templates, and rematch-session totals. Added normalized username voting in reward/gallery lightboxes plus creator-only aggregates, filters, details, export, and clear.
+- Milestone 5 remaining scope: multiplayer rounds/session totals and the guest notice before Accept depend on multiplayer milestones 6–7; milestone 5 remains unchecked until those are implemented.
+- Validation: `npm test` passed (52 tests); `npm run build` passed; `git diff --check` passed.
 
 ## Potential bugs
 

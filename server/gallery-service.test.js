@@ -76,7 +76,7 @@ test('catalog excludes traversal, escaping symlinks, missing files, and unsuppor
 
 test('gallery endpoints preserve health routes, enforce local access, and redact path details', async (t) => {
   const fixture = await makeFixture(t);
-  const server = createSetGalleryServer({ galleryRoots: [fixture.root] });
+  const server = createSetGalleryServer({ galleryRoots: [fixture.root], dataDirectory: path.join(fixture.temporary, 'data') });
   await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
   t.after(() => new Promise((resolve, reject) => server.close((error) => error ? reject(error) : resolve())));
   const address = server.address();
@@ -133,7 +133,7 @@ test('editor view identifies duplicate feature assignments after card tagging ch
 
 test('solo game API validates setup, starts a game, serves an opaque image, and scores a Set', async (t) => {
   const fixture = await makeFixture(t);
-  const server = createSetGalleryServer({ galleryRoots: [fixture.root] });
+  const server = createSetGalleryServer({ galleryRoots: [fixture.root], dataDirectory: path.join(fixture.temporary, 'data') });
   await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
   t.after(() => new Promise((resolve, reject) => server.close((error) => error ? reject(error) : resolve())));
   const base = `http://127.0.0.1:${server.address().port}`;
@@ -205,7 +205,7 @@ test('solo game API validates setup, starts a game, serves an opaque image, and 
 
 test('solo game hint endpoint returns the server-authoritative reveal cards', async (t) => {
   const fixture = await makeFixture(t);
-  const server = createSetGalleryServer({ galleryRoots: [fixture.root] });
+  const server = createSetGalleryServer({ galleryRoots: [fixture.root], dataDirectory: path.join(fixture.temporary, 'data') });
   await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
   t.after(() => new Promise((resolve, reject) => server.close((error) => error ? reject(error) : resolve())));
   const base = `http://127.0.0.1:${server.address().port}`;
